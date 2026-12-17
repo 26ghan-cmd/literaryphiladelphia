@@ -2,7 +2,7 @@
 
 An interactive map of where writers lived in Philadelphia, and the places they put into their work. Modeled on Tyechia Lynn Thompson's [Baldwin's Paris](https://baldwinsparis.com/).
 
-**Live site:** https://26ghan-cmd.github.io/docker/ (once GitHub Pages is turned on; see below)
+**Live site:** https://extraordinary-starship-d615b3.netlify.app/
 
 - Round pins: places a writer lived or worked.
 - Diamond pins: places that appear in their writing, with the quotation.
