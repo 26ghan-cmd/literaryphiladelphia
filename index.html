@@ -1,0 +1,238 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Literary Philadelphia</title>
+<meta name="description" content="A map of where writers lived in Philadelphia and the places they put into their work.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Libre+Caslon+Display&family=Libre+Caslon+Text:ital,wght@0,400;0,700;1,400&family=Public+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<link rel="stylesheet" href="css/site.css">
+</head>
+<body>
+
+<header class="mast">
+  <div class="kicker">A literary map · Class project</div>
+  <h1>Literary Philadelphia</h1>
+  <p class="lede">Where <span id="nAuthors">ten</span> writers lived in Philadelphia, and the streets, churches and wharves they put into their work. Inspired by Tyechia Lynn Thompson's <a href="https://baldwinsparis.com/">Baldwin's Paris</a>.</p>
+</header>
+
+<div class="app">
+  <aside class="filters" aria-label="Filters">
+    <div class="group">
+      <h2>Authors</h2>
+      <ul class="authors" id="authors"></ul>
+      <div class="mini"><button type="button" id="all">Show all</button><button type="button" id="none">Clear</button></div>
+    </div>
+    <div class="group">
+      <h2>Kind of place</h2>
+      <div class="types">
+        <label><input type="checkbox" id="t-lived" checked>
+          <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6" fill="#8a949e" stroke="#fff" stroke-width="1.5"/></svg>
+          Lived or worked here</label>
+        <label><input type="checkbox" id="t-wrote" checked>
+          <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><rect x="3" y="3" width="10" height="10" transform="rotate(45 8 8)" fill="#8a949e" stroke="#fff" stroke-width="1.5"/></svg>
+          Appears in the writing</label>
+      </div>
+    </div>
+    <p class="count" id="shown"></p>
+  </aside>
+
+  <div class="mapwrap" id="mapwrap">
+    <div id="map" aria-label="Street map of Philadelphia with pinned literary places"></div>
+    <div class="mapctl">
+      <button type="button" id="v-all">Whole city</button>
+      <button type="button" id="v-cc">Center City</button>
+    </div>
+  </div>
+
+  <aside class="detail" id="detail" aria-live="polite"><p class="pending">Loading places…</p></aside>
+</div>
+
+<section class="places">
+  <h2>All places</h2>
+  <ul class="plist" id="plist"></ul>
+</section>
+
+<div class="about">
+  <section>
+    <h2>About</h2>
+    <p>This map pins two kinds of place for each writer. Round pins mark where the writer lived or worked. Diamond pins mark places that appear in their writing, with the quotation where it names the place. Pin colors match the author list.</p>
+    <p>Use the author list to show or hide writers, and the kind-of-place boxes to compare biography with literary geography. Drag to move the map, scroll or pinch to zoom, and select a pin to read its citation.</p>
+    <p>The model is <a href="https://baldwinsparis.com/">Baldwin's Paris</a>, which maps the places James Baldwin names in his work. Where that project follows one writer through one city, this one follows several writers through Philadelphia, from Franklin's 1723 arrival at the Market Street wharf to the 1985 MOVE bombing in Wideman's <i>Philadelphia Fire</i>.</p>
+    <p>A few choices: Whitman lived across the river in Camden, N.J., and is included for his ferry crossings. Sonia Sanchez's Germantown home is private and is left off. The two Du Bois addresses come from sources that disagree, and both are shown.</p>
+    <p><a href="add.html">Add a place or an author</a></p>
+  </section>
+  <section>
+    <h2>Works referenced</h2>
+    <ul id="works"></ul>
+    <h2 style="margin-top:22px">How to cite</h2>
+    <p class="cite"><span class="ph">[Your name]</span>. <i>Literary Philadelphia</i>. 2026. Map project modeled on Tyechia Lynn Thompson, <i>Baldwin's Paris</i>.</p>
+  </section>
+  <section>
+    <h2>Sources</h2>
+    <ul>
+      <li>Edgar Allan Poe Society of Baltimore, "Where Poe Lived, Worked and Visited."</li>
+      <li>National Park Service: Edgar Allan Poe NHS; Frances Ellen Watkins Harper House; Independence NHP.</li>
+      <li>Pennsylvania Historical &amp; Museum Commission marker records (Du Bois, Harper, Alcott, Fauset, Lombard Street Riot).</li>
+      <li>Penn Today; Penn University Archives; The Ward (dubois-theward.org).</li>
+      <li>Encyclopedia of Greater Philadelphia: Franklin's <i>Autobiography</i>; <i>The Price of a Child</i>; Mother Bethel AME.</li>
+      <li>Library Company of Philadelphia, "Jane Johnson."</li>
+      <li>History News Network; West Philadelphia Collaborative History (Penn).</li>
+      <li>NJ Dept. of Environmental Protection; Walt Whitman Archive.</li>
+      <li>Temple University News; Pennsylvania Gazette; Philadelphia Inquirer; Billy Penn.</li>
+    </ul>
+    <p class="count">Map data © OpenStreetMap contributors.</p>
+  </section>
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="js/data.js"></script>
+<script>
+const LF = window.L;
+const LIVED = "Lived", WROTE = "Wrote about";
+const NUMBERS = ["no","one","two","three","four","five","six","seven","eight","nine","ten","eleven","twelve"];
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const shapeSVG = (type, color, style = "") => type === LIVED
+  ? `<svg width="12" height="12" viewBox="0 0 12 12" style="${style}" aria-hidden="true"><circle cx="6" cy="6" r="5" fill="${color}"/></svg>`
+  : `<svg width="12" height="12" viewBox="0 0 12 12" style="${style}" aria-hidden="true"><rect x="2.5" y="2.5" width="7" height="7" transform="rotate(45 6 6)" fill="${color}"/></svg>`;
+
+const map = LF.map("map", { scrollWheelZoom: true }).setView([39.955, -75.165], 13);
+LF.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+  maxZoom: 19, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+}).addTo(map);
+const layer = LF.layerGroup().addTo(map);
+const CENTER_CITY = [[39.936, -75.200], [39.968, -75.118]];
+
+let AUTHORS = [], COLOR = {}, P = [];
+let active = new Set(), showL = true, showW = true, selected = 0;
+const visible = () => P.filter(p => active.has(p.author) && ((p.type === LIVED && showL) || (p.type === WROTE && showW)));
+
+function render() {
+  layer.clearLayers();
+  const vs = visible();
+  vs.forEach(p => {
+    const sel = p.id === selected;
+    const m = p.type === LIVED
+      ? LF.circleMarker([p.plat, p.plon], { radius: sel ? 9 : 7, color: sel ? "#1c2632" : "#fff", weight: sel ? 3 : 1.6, fillColor: COLOR[p.author], fillOpacity: 1 })
+      : LF.marker([p.plat, p.plon], { title: p.place, icon: LF.divIcon({ className: "", html: `<div class="dia${sel ? " sel" : ""}" style="background:${COLOR[p.author]}"></div>`, iconSize: [13, 13], iconAnchor: [6.5, 6.5] }) });
+    m.bindTooltip(`${esc(p.place)} · ${esc(p.author)}`, { direction: "top", offset: [0, -6] });
+    m.on("click", () => select(p.id));
+    m.addTo(layer);
+  });
+  document.getElementById("shown").textContent = `Showing ${vs.length} of ${P.length} places`;
+}
+
+function detail() {
+  const d = document.getElementById("detail"), p = P[selected];
+  if (!p) { d.innerHTML = '<p class="pending">No places yet. Add some to data/places.csv.</p>'; return; }
+  const c = COLOR[p.author];
+  let q = "";
+  if (p.type === WROTE) {
+    const page = p.page ? `p. ${esc(p.page)}` : "page to be added";
+    q = p.quote
+      ? `<blockquote style="--qc:${c}">\u201c${esc(p.quote)}\u201d<cite>${esc(p.author)}, <i>${esc(p.work)}</i> · ${page}</cite></blockquote>`
+      : `<p class="pending">Quotation to be added from <i>${esc(p.work)}</i>.</p>`;
+  }
+  const addr = p.hist || p.modern
+    ? `<dt>Address</dt><dd>${esc(p.hist || p.modern)}${p.hist && p.modern && p.hist !== p.modern ? `<br><span class="count">Today: ${esc(p.modern)}</span>` : ""}</dd>` : "";
+  d.innerHTML = `<span class="chip">${shapeSVG(p.type, c)}${p.type === LIVED ? "Lived or worked here" : "Appears in the writing"}</span>
+    <h3>${esc(p.place)}</h3>
+    <p class="byline"><b>${esc(p.author)}</b>${p.dates ? " · " + esc(p.dates) : ""}</p>
+    ${q}
+    ${p.notes ? `<p class="note">${esc(p.notes)}</p>` : ""}
+    <dl>${addr}${p.type === WROTE && p.work ? `<dt>Work</dt><dd><i>${esc(p.work)}</i></dd>` : ""}${p.source ? `<dt>Source</dt><dd>${esc(p.source)}</dd>` : ""}</dl>
+    <div class="nav"><button type="button" id="prev">‹ Previous</button><button type="button" id="next">Next ›</button></div>`;
+  const v = visible(), idx = v.findIndex(x => x.id === selected);
+  document.getElementById("prev").onclick = () => { if (v.length) select(v[(idx - 1 + v.length) % v.length].id, true); };
+  document.getElementById("next").onclick = () => { if (v.length) select(v[(idx + 1) % v.length].id, true); };
+}
+
+function select(id, pan) {
+  selected = id;
+  const p = P[id];
+  if (pan && !map.getBounds().contains([p.plat, p.plon])) map.panTo([p.plat, p.plon]);
+  render(); detail();
+}
+
+function build() {
+  // authors list
+  const ul = document.getElementById("authors");
+  ul.innerHTML = "";
+  AUTHORS.forEach(({ name, color }, i) => {
+    const n = P.filter(p => p.author === name).length;
+    const li = document.createElement("li");
+    li.innerHTML = `<label for="a${i}"><input type="checkbox" id="a${i}" checked><span class="sw" style="background:${color}"></span><span>${esc(name)}</span><span class="count">${n}</span></label>`;
+    li.querySelector("input").addEventListener("change", e => { e.target.checked ? active.add(name) : active.delete(name); render(); });
+    ul.appendChild(li);
+  });
+  const setAll = on => { AUTHORS.forEach(({ name }, i) => { document.getElementById("a" + i).checked = on; on ? active.add(name) : active.delete(name); }); render(); };
+  document.getElementById("all").onclick = () => setAll(true);
+  document.getElementById("none").onclick = () => setAll(false);
+  document.getElementById("t-lived").onchange = e => { showL = e.target.checked; render(); };
+  document.getElementById("t-wrote").onchange = e => { showW = e.target.checked; render(); };
+
+  // writer count in the intro
+  const withPlaces = AUTHORS.filter(a => P.some(p => p.author === a.name)).length;
+  document.getElementById("nAuthors").textContent = NUMBERS[withPlaces] || withPlaces;
+
+  // all-places list
+  const pl = document.getElementById("plist");
+  pl.innerHTML = "";
+  [...P].sort((a, b) => a.author.localeCompare(b.author) || a.place.localeCompare(b.place)).forEach(p => {
+    const li = document.createElement("li");
+    li.innerHTML = `<button type="button">${shapeSVG(p.type, COLOR[p.author], "margin-top:4px")}<span><span class="pn">${esc(p.place)}</span><span class="pa">${esc(p.author)}${p.work ? " · " + esc(p.work) : ""}</span></span></button>`;
+    li.querySelector("button").onclick = () => {
+      const i = AUTHORS.findIndex(a => a.name === p.author);
+      if (!active.has(p.author)) { active.add(p.author); document.getElementById("a" + i).checked = true; }
+      if (p.type === LIVED && !showL) { showL = true; document.getElementById("t-lived").checked = true; }
+      if (p.type === WROTE && !showW) { showW = true; document.getElementById("t-wrote").checked = true; }
+      select(p.id, true);
+      document.getElementById("mapwrap").scrollIntoView({ behavior: "smooth", block: "center" });
+    };
+    pl.appendChild(li);
+  });
+
+  // works referenced: "Title (1899), Ch. IV" is listed once as "Title (1899)"
+  const works = new Map();
+  P.filter(p => p.work).forEach(p => {
+    const w = p.work.replace(/\s*,\s*(ch|chapter|part)\b.*$/i, "");
+    if (!works.has(w)) works.set(w, p.author);
+  });
+  document.getElementById("works").innerHTML = [...works].map(([w, a]) => {
+    const yr = (w.match(/\((\d{4})\)\s*$/) || [])[1];
+    return `<li>${esc(a)}, <i>${esc(w.replace(/\s*\(\d{4}\)\s*$/, ""))}</i>${yr ? ` (${yr})` : ""}</li>`;
+  }).join("");
+}
+
+// Pins that share a spot (four at Penn, for example) are spread into a small ring.
+function spreadDuplicates() {
+  const groups = {};
+  P.forEach(p => { const k = p.lat.toFixed(4) + "," + p.lon.toFixed(4); (groups[k] = groups[k] || []).push(p); });
+  P.forEach(p => { p.plat = p.lat; p.plon = p.lon; });
+  Object.values(groups).forEach(g => {
+    if (g.length < 2) return;
+    g.forEach((p, i) => { const a = 2 * Math.PI * i / g.length; p.plat = p.lat + 0.00022 * Math.sin(a); p.plon = p.lon + 0.00029 * Math.cos(a); });
+  });
+}
+
+loadData().then(({ authors, places, skipped }) => {
+  AUTHORS = authors; P = places;
+  COLOR = Object.fromEntries(authors.map(a => [a.name, a.color]));
+  active = new Set(authors.map(a => a.name));
+  spreadDuplicates();
+  build();
+  if (skipped.length) console.warn("Skipped rows in data/places.csv (need author, place, lat and lon):", skipped);
+  const all = P.length ? LF.latLngBounds(P.map(p => [p.plat, p.plon])).pad(0.08) : null;
+  document.getElementById("v-all").onclick = () => all && map.fitBounds(all);
+  document.getElementById("v-cc").onclick = () => map.fitBounds(CENTER_CITY);
+  if (all) map.fitBounds(all);
+  render(); detail();
+}).catch(err => {
+  document.getElementById("detail").innerHTML = `<p class="pending">The places could not be loaded. ${esc(err.message)}. If you opened this file straight from your computer, use the published site or run a local server instead (see README).</p>`;
+});
+</script>
+</body>
+</html>

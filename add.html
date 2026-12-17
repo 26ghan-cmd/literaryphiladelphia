@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Add a Place · Literary Philadelphia</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Libre+Caslon+Display&family=Libre+Caslon+Text:ital,wght@0,400;0,700;1,400&family=Public+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<link rel="stylesheet" href="css/site.css">
+</head>
+<body>
+
+<header class="mast">
+  <div class="kicker"><a href="index.html">← Literary Philadelphia</a></div>
+  <h1>Add a place or an author</h1>
+  <p class="lede">Fill in the form, then click the map to set the pin. This page writes the spreadsheet row for you, ready to paste into <code>data/places.csv</code>. To add a new author, choose "New author…" and give them a color.</p>
+</header>
+
+<div class="editor">
+  <form id="f" autocomplete="off">
+    <div class="field">
+      <label for="author">Author</label>
+      <select id="author"></select>
+    </div>
+    <div class="newauthor" id="newauthor">
+      <div class="field"><label for="newname">New author's name</label><input type="text" id="newname" placeholder="e.g. Christopher Morley"></div>
+      <div class="field"><label for="newcolor">Color</label><input type="color" id="newcolor" value="#8b4513"></div>
+    </div>
+    <fieldset class="field">
+      <legend>Kind of place</legend>
+      <div class="radios">
+        <label><input type="radio" name="type" id="type-l" value="Lived" checked> Lived or worked here</label>
+        <label><input type="radio" name="type" id="type-w" value="Wrote about"> Appears in the writing</label>
+      </div>
+    </fieldset>
+    <div class="field"><label for="place">Place name</label><input type="text" id="place" placeholder="e.g. Rittenhouse Square"></div>
+    <div class="field">
+      <label for="find">Find the address <span class="hint">or click the map</span></label>
+      <div class="findrow"><input type="text" id="find" placeholder="e.g. 1006 Bainbridge St"><button type="button" id="findbtn">Find</button></div>
+      <p class="status" id="findstatus"></p>
+    </div>
+    <div class="row2">
+      <div class="field"><label for="lat">Latitude</label><input type="number" id="lat" step="0.0001"></div>
+      <div class="field"><label for="lon">Longitude</label><input type="number" id="lon" step="0.0001"></div>
+    </div>
+    <div class="row2">
+      <div class="field"><label for="hist">Historical address <span class="hint">as the source gives it</span></label><input type="text" id="hist"></div>
+      <div class="field"><label for="modern">Modern address</label><input type="text" id="modern"></div>
+    </div>
+    <div class="field"><label for="dates">Date(s)</label><input type="text" id="dates" placeholder="e.g. 1896–97"></div>
+    <div id="wroteFields" hidden>
+      <div class="field"><label for="work">Work</label><input type="text" id="work" placeholder="e.g. The Philadelphia Negro (1899)"></div>
+      <div class="field" style="margin-top:14px"><label for="quote">Quotation <span class="hint">without quotation marks</span></label><textarea id="quote"></textarea></div>
+      <div class="field" style="margin-top:14px"><label for="page">Page</label><input type="text" id="page" placeholder="e.g. 57"></div>
+    </div>
+    <div class="field"><label for="source">Source</label><input type="text" id="source" placeholder="e.g. NPS; PHMC marker"></div>
+    <div class="field"><label for="notes">Notes <span class="hint">shown under the place name</span></label><textarea id="notes"></textarea></div>
+    <p class="status" id="formstatus"></p>
+    <div class="actions"><button type="submit" class="primary">Add to list</button><button type="reset">Clear form</button></div>
+  </form>
+
+  <div class="mapwrap">
+    <div id="map" aria-label="Click the map to set the pin"></div>
+    <div class="mapnote">Click the map to set the pin. Drag the pin to adjust it.</div>
+  </div>
+</div>
+
+<section class="output">
+  <h2>Your new rows</h2>
+  <pre class="csv" id="out" aria-live="polite">Nothing added yet.</pre>
+  <pre class="csv" id="outAuthors" hidden></pre>
+  <div class="actions">
+    <button type="button" id="copy">Copy rows</button>
+    <button type="button" id="download">Download updated places.csv</button>
+    <button type="button" id="downloadAuthors" hidden>Download updated authors.csv</button>
+    <button type="button" id="clearList">Clear list</button>
+  </div>
+  <p class="status" id="outstatus"></p>
+  <h2 style="margin-top:12px">Putting them on the site</h2>
+  <ol>
+    <li>Click <b>Copy rows</b>.</li>
+    <li>Open <a id="editPlaces" href="#">data/places.csv on GitHub</a> (the pencil icon opens the editor), paste the rows on new lines at the end, and click <b>Commit changes</b>.</li>
+    <li id="authorStep" hidden>For a new author, also open <a id="editAuthors" href="#">data/authors.csv</a> and paste the author line at the end, so they keep the color you picked.</li>
+    <li>The live site updates within a minute or two.</li>
+  </ol>
+  <p class="count">Or use <b>Download updated places.csv</b> and upload it to the <code>data</code> folder on GitHub, replacing the old file.</p>
+</section>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="js/data.js"></script>
+<script>
+// Where the files live on GitHub, for the "edit" links.
+const REPO = "26ghan-cmd/docker", BRANCH = "main";
+document.getElementById("editPlaces").href = `https://github.com/${REPO}/edit/${BRANCH}/data/places.csv`;
+document.getElementById("editAuthors").href = `https://github.com/${REPO}/edit/${BRANCH}/data/authors.csv`;
+
+const LF = window.L, $ = id => document.getElementById(id);
+const NEW = "__new__";
+let existing = { authors: [], places: [] }, rows = [], newAuthors = [];
+
+// Keep the unsent list if the page is reloaded.
+try { const s = JSON.parse(localStorage.getItem("lp-draft") || "null"); if (s) { rows = s.rows || []; newAuthors = s.newAuthors || []; } } catch (e) {}
+const save = () => { try { localStorage.setItem("lp-draft", JSON.stringify({ rows, newAuthors })); } catch (e) {} };
+
+// map
+const map = LF.map("map").setView([39.955, -75.165], 13);
+LF.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+  maxZoom: 19, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+}).addTo(map);
+const others = LF.layerGroup().addTo(map);
+let pin = null;
+function setPin(lat, lon, pan) {
+  lat = +(+lat).toFixed(4); lon = +(+lon).toFixed(4);
+  $("lat").value = lat; $("lon").value = lon;
+  if (!pin) { pin = LF.marker([lat, lon], { draggable: true }).addTo(map); pin.on("dragend", () => { const p = pin.getLatLng(); setPin(p.lat, p.lng); }); }
+  else pin.setLatLng([lat, lon]);
+  if (pan) map.setView([lat, lon], Math.max(map.getZoom(), 16));
+}
+map.on("click", e => setPin(e.latlng.lat, e.latlng.lng));
+["lat", "lon"].forEach(id => $(id).addEventListener("change", () => { if ($("lat").value && $("lon").value) setPin($("lat").value, $("lon").value, true); }));
+
+// address search (OpenStreetMap Nominatim)
+async function find() {
+  const q = $("find").value.trim();
+  if (!q) return;
+  $("findstatus").className = "status"; $("findstatus").textContent = "Searching…";
+  try {
+    const query = /philadelphia|camden|,\s*(pa|nj)\b/i.test(q) ? q : q + ", Philadelphia, PA";
+    const r = await fetch("https://nominatim.openstreetmap.org/search?format=json&limit=1&q=" + encodeURIComponent(query));
+    const j = await r.json();
+    if (!j.length) throw new Error("No match. Try adding the city, or click the map instead.");
+    setPin(j[0].lat, j[0].lon, true);
+    if (!$("modern").value) $("modern").value = q;
+    $("findstatus").textContent = "Found: " + j[0].display_name.split(",").slice(0, 3).join(",") + ". Check the pin and drag it if needed.";
+  } catch (e) { $("findstatus").className = "status err"; $("findstatus").textContent = e.message || "Search failed. Click the map instead."; }
+}
+$("findbtn").onclick = find;
+$("find").addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); find(); } });
+
+// form behavior
+function fillAuthors() {
+  const names = [...existing.authors.map(a => a.name), ...newAuthors.map(a => a.name).filter(n => !existing.authors.some(a => a.name === n))];
+  const cur = $("author").value;
+  $("author").innerHTML = names.map(n => `<option>${n.replace(/</g, "&lt;")}</option>`).join("") + `<option value="${NEW}">New author…</option>`;
+  if (cur && [...$("author").options].some(o => o.value === cur)) $("author").value = cur;
+  $("newauthor").classList.toggle("on", $("author").value === NEW);
+}
+$("author").onchange = () => $("newauthor").classList.toggle("on", $("author").value === NEW);
+const syncType = () => { $("wroteFields").hidden = !$("type-w").checked; };
+$("type-l").onchange = syncType; $("type-w").onchange = syncType;
+
+$("f").addEventListener("submit", e => {
+  e.preventDefault();
+  const st = $("formstatus"); st.className = "status err";
+  let author = $("author").value;
+  if (author === NEW) {
+    author = $("newname").value.trim();
+    if (!author) { st.textContent = "Type the new author's name."; return; }
+    if (![...existing.authors, ...newAuthors].some(a => a.name === author)) newAuthors.push({ name: author, color: $("newcolor").value });
+  }
+  if (!$("place").value.trim()) { st.textContent = "Give the place a name."; return; }
+  if (!$("lat").value || !$("lon").value) { st.textContent = "Set the pin: click the map or find the address."; return; }
+  const wrote = $("type-w").checked;
+  rows.push({
+    author, type: wrote ? "Wrote about" : "Lived",
+    work: wrote ? $("work").value.trim() : "", quote: wrote ? $("quote").value.trim().replace(/^["“]([\s\S]*)["”]$/, "$1") : "", page: wrote ? $("page").value.trim() : "",
+    place: $("place").value.trim(), historical_address: $("hist").value.trim(), modern_address: $("modern").value.trim(),
+    dates: $("dates").value.trim(), source: $("source").value.trim(), notes: $("notes").value.trim(),
+    lat: (+$("lat").value).toFixed(4), lon: (+$("lon").value).toFixed(4)
+  });
+  save(); show(); fillAuthors(); $("author").value = author; $("newauthor").classList.remove("on");
+  st.className = "status"; st.textContent = `Added “${rows[rows.length - 1].place}”. Fill in the next one, or copy your rows below.`;
+  ["place", "find", "lat", "lon", "hist", "modern", "dates", "work", "quote", "page", "source", "notes", "newname"].forEach(id => $(id).value = "");
+  $("findstatus").textContent = "";
+  if (pin) { map.removeLayer(pin); pin = null; }
+  drawOthers();
+});
+$("f").addEventListener("reset", () => setTimeout(() => { syncType(); fillAuthors(); if (pin) { map.removeLayer(pin); pin = null; } $("formstatus").textContent = ""; $("findstatus").textContent = ""; }));
+
+// output
+const rowText = r => PLACE_COLUMNS.map(c => csvField(r[c])).join(",");
+function show() {
+  $("out").textContent = rows.length ? rows.map(rowText).join("\n") : "Nothing added yet.";
+  const na = newAuthors.length;
+  $("outAuthors").hidden = !na; $("authorStep").hidden = !na; $("downloadAuthors").hidden = !na;
+  $("outAuthors").textContent = newAuthors.map(a => csvField(a.name) + "," + a.color).join("\n");
+}
+function download(name, text) {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([text], { type: "text/csv" }));
+  a.download = name; document.body.appendChild(a); a.click(); a.remove();
+}
+$("copy").onclick = async () => {
+  if (!rows.length) { $("outstatus").textContent = "Add a place first."; return; }
+  let text = rows.map(rowText).join("\n");
+  try { await navigator.clipboard.writeText(text); $("outstatus").textContent = `Copied ${rows.length} row${rows.length > 1 ? "s" : ""}.` + (newAuthors.length ? " Copy the author line separately from the second box." : ""); }
+  catch (e) { $("outstatus").textContent = "Copying was blocked. Select the rows in the box and copy them by hand."; }
+};
+$("download").onclick = async () => {
+  if (!rows.length) { $("outstatus").textContent = "Add a place first."; return; }
+  const text = (await (await fetch("data/places.csv", { cache: "no-cache" })).text()).replace(/\s*$/, "");
+  download("places.csv", text + "\n" + rows.map(rowText).join("\n") + "\n");
+};
+$("downloadAuthors").onclick = async () => {
+  const text = (await (await fetch("data/authors.csv", { cache: "no-cache" })).text()).replace(/\s*$/, "");
+  download("authors.csv", text + "\n" + newAuthors.map(a => csvField(a.name) + "," + a.color).join("\n") + "\n");
+};
+$("clearList").onclick = () => { rows = []; newAuthors = []; save(); show(); fillAuthors(); drawOthers(); $("outstatus").textContent = "List cleared."; };
+
+// existing places shown faintly, so you can see what's already there
+function drawOthers() {
+  others.clearLayers();
+  const color = Object.fromEntries([...existing.authors, ...newAuthors].map(a => [a.name, a.color]));
+  [...existing.places, ...rows.map(r => ({ author: r.author, place: r.place, lat: +r.lat, lon: +r.lon }))].forEach(p =>
+    LF.circleMarker([p.lat, p.lon], { radius: 5, color: "#fff", weight: 1, fillColor: color[p.author] || "#888", fillOpacity: .75 })
+      .bindTooltip(`${p.place} · ${p.author}`).addTo(others));
+}
+
+syncType(); show();
+loadData().then(d => { existing = d; fillAuthors(); drawOthers(); })
+  .catch(() => { fillAuthors(); $("formstatus").textContent = "Couldn't read the existing places, but you can still add new ones."; });
+</script>
+</body>
+</html>
